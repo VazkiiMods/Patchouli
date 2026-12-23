@@ -33,10 +33,10 @@ function release_github() {
 
   echo >&2 'Uploading Fabric Jar and Signature to GitHub'
   gh release upload "${TAGNAME}" "${FABRIC_JAR}#Fabric Jar"
-  gh release upload "${TAGNAME}" "${FABRIC_JAR}.asc#Fabric Signature"
+  gh release upload "${TAGNAME}" "${FABRIC_JAR}.minisig2#Fabric Signature"
   echo >&2 'Uploading NeoForge Jar and Signature to GitHub'
   gh release upload "${TAGNAME}" "${NEOFORGE_JAR}#NeoForge Jar"
-  gh release upload "${TAGNAME}" "${NEOFORGE_JAR}.asc#NeoForge Signature"
+  gh release upload "${TAGNAME}" "${NEOFORGE_JAR}.minisig2#NeoForge Signature"
 }
 
 function release_modrinth() {
@@ -76,7 +76,7 @@ EOF
        -H "Authorization: $MODRINTH_TOKEN" \
        -F "data=$MODRINTH_FABRIC_SPEC" \
        -F "jar=@${FABRIC_JAR}"
-    # TODO modrinth doesn't allow asc files. Remember to readd "signature" to the spec when reenabling this. \ -F "signature=@${FABRIC_JAR}.asc"
+    # TODO modrinth doesn't allow minisig2 files. Remember to readd "signature" to the spec when reenabling this. \ -F "signature=@${FABRIC_JAR}.minisig2"
   fi
 
   local MODRINTH_NEOFORGE_SPEC
@@ -110,7 +110,7 @@ EOF
        -H "Authorization: $MODRINTH_TOKEN" \
        -F "data=$MODRINTH_NEOFORGE_SPEC" \
        -F "jar=@${NEOFORGE_JAR}"
-    # TODO modrinth doesn't allow asc files. Remember to readd "signature" to the spec when reenabling this. \ -F "signature=@${FORGE_JAR}.asc"
+    # TODO modrinth doesn't allow minisig2 files. Remember to readd "signature" to the spec when reenabling this. \ -F "signature=@${FORGE_JAR}.minisig2"
   fi
 }
 
@@ -148,7 +148,7 @@ EOF
        -H "X-Api-Token: $CURSEFORGE_TOKEN" \
        -F "metadata=$CURSEFORGE_FABRIC_SPEC" \
        -F "file=@$FABRIC_JAR"
-    # TODO: Upload the asc as an 'Additional file'
+    # TODO: Upload the minisig2 as an 'Additional file'
   fi
 
   local CURSEFORGE_NEOFORGE_SPEC
@@ -174,7 +174,7 @@ EOF
        -H "X-Api-Token: $CURSEFORGE_TOKEN" \
        -F "metadata=$CURSEFORGE_NEOFORGE_SPEC" \
        -F "file=@$NEOFORGE_JAR"
-    # TODO: Upload the asc as an 'Additional file'
+    # TODO: Upload the minisig2 as an 'Additional file'
   fi
 }
 

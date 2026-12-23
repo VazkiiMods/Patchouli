@@ -42,18 +42,7 @@ jobs:
         BUILD=$(awk -F '=' '$1~/^build_number$/ { print $2; }' gradle.properties)
         echo "neoforge=NeoForge/build/libs/patchouli-neoforge-${MC}-${BUILD}${SNAPSHOT_SUFFIX}.jar" >> "$GITHUB_OUTPUT"
         echo "fabric=Fabric/build/libs/patchouli-fabric-${MC}-${BUILD}${SNAPSHOT_SUFFIX}.jar" >> "$GITHUB_OUTPUT"
-    - name: Sign jars (legacy)
-      env:
-        SIGNING_KEY: ${{ secrets.VIOLET_MOON_SIGNING_KEY }}
-      if: ${{ env.SIGNING_KEY != '' }}
-      run: |
-        echo "${SIGNING_KEY}" | gpg --import -
-        gpg --local-user "Violet Moon Signing Key" --armor \
-          --detach-sign ${{ steps.calculate_artifact_names.outputs.neoforge }}
-        gpg --local-user "Violet Moon Signing Key" --armor \
-          --detach-sign ${{ steps.calculate_artifact_names.outputs.fabric }}
-    - name: Sign jars (new)
-      continue-on-error: true
+    - name: Sign jars
       env:
         SIGNING_KEY: ${{ secrets.VIOLET_MOON_SIGNING_KEY_20261207 }}
       if: ${{ env.SIGNING_KEY != '' }}
@@ -77,7 +66,6 @@ jobs:
         name: NeoForge Signature
         if-no-files-found: ignore
         path: |
-          ${{ steps.calculate_artifact_names.outputs.neoforge }}.asc
           ${{ steps.calculate_artifact_names.outputs.neoforge }}.minisig2
     - name: Archive Fabric Jar
       uses: actions/upload-artifact@v7
@@ -91,7 +79,6 @@ jobs:
         name: Fabric Signature
         if-no-files-found: ignore
         path: |
-          ${{ steps.calculate_artifact_names.outputs.fabric }}.asc
           ${{ steps.calculate_artifact_names.outputs.fabric }}.minisig2
     - name: Upload Releases
       if: startsWith(github.ref, 'refs/tags/release-')
