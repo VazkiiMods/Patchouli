@@ -66,30 +66,30 @@ jobs:
         minisign-linux/x86_64/minisign -S -t "Patchouli Fabric Commit ${GITHUB_SHA}" -m ${{ steps.calculate_artifact_names.outputs.fabric }}
         rm -r ~/.minisign
     - name: Archive NeoForge Jar
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: NeoForge Jar
         path: |
           ${{ steps.calculate_artifact_names.outputs.neoforge }}
     - name: Archive NeoForge Signature
-      uses: actions/upload-artifact@v4
-      if: ${{ env.SIGNING_KEY != '' }}
+      uses: actions/upload-artifact@v7
       with:
         name: NeoForge Signature
+        if-no-files-found: ignore
         path: |
           ${{ steps.calculate_artifact_names.outputs.neoforge }}.asc
           ${{ steps.calculate_artifact_names.outputs.neoforge }}.minisig2
     - name: Archive Fabric Jar
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@v7
       with:
         name: Fabric Jar
         path: |
           ${{ steps.calculate_artifact_names.outputs.fabric }}
     - name: Archive Fabric Signature
-      uses: actions/upload-artifact@v4
-      if: ${{ env.SIGNING_KEY != '' }}
+      uses: actions/upload-artifact@v7
       with:
         name: Fabric Signature
+        if-no-files-found: ignore
         path: |
           ${{ steps.calculate_artifact_names.outputs.fabric }}.asc
           ${{ steps.calculate_artifact_names.outputs.fabric }}.minisig2
