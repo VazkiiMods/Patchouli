@@ -17,7 +17,6 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Rotation;
 import net.minecraft.world.level.block.state.BlockState;
 
-import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 import org.joml.Vector2f;
@@ -100,19 +99,24 @@ public class PageMultiblock extends PageWithText {
 
 			float time = parent.ticksInBook * 0.5F;
 			if (!mc.hasShiftDown()) {
-				time += ClientTicker.partialTicks;
+				time += pticks;
 			}
 
 			var simulated = multiblockObj.simulate(mc.level, BlockPos.ZERO, Rotation.NONE, true);
-            Vec3i size = multiblockObj.getSize();
             int guiScale = PersistentData.data.bookGuiScale;
             if (guiScale == 0) { // we're using vanilla GUI scale
                 guiScale = Minecraft.getInstance().options.guiScale().get();
             }
-            float hScale = Math.max(size.getX(), size.getZ());
-            float vScale = size.getY();
-            camera.setSceneOrigin(Vec3.atCenterOf(simulated.getFirst()).toVector3f().add(hScale / 2, vScale / 2, hScale / 2).negate().add(2, 1, 2));
-            camera.setScale(Camera.DEFAULT_SCALE * guiScale / Math.max(hScale, vScale));
+            BlockPos origin = simulated.getFirst();
+            Vec3i size = multiblockObj.getSize();
+            int sizeX = size.getX();
+            int sizeY = size.getY();
+            int sizeZ = size.getZ();
+            // y scaling found by testing, please don't ask me why it works, I have no idea
+            camera.setSceneOrigin(new Vector3f(1, 2.5f * origin.getY() - sizeY / 2f + 0.5f, 1));
+            // Camera scale * gui scale / (max overall direction + max horizontal offset from the center)
+            camera.setScale(Camera.DEFAULT_SCALE * guiScale /
+                (Math.max(Math.max(sizeX, sizeZ), sizeY) + Math.max(origin.getX() + sizeX / 2f, origin.getZ() + sizeZ / 2f)));
             camera.setYaw(time % 360);
 			camera.setPitch(30);
 
