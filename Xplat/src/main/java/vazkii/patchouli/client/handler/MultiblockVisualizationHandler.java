@@ -2,16 +2,18 @@ package vazkii.patchouli.client.handler;
 
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.QuadInstance;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.datafixers.util.Pair;
-
-import it.unimi.dsi.fastutil.objects.Object2ObjectLinkedOpenHashMap;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.SubmitNodeStorage;
+import net.minecraft.client.renderer.block.BlockQuadOutput;
+import net.minecraft.client.renderer.block.ModelBlockRenderer;
 import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
@@ -29,16 +31,17 @@ import net.minecraft.world.phys.Vec3;
 
 import org.joml.Matrix4fc;
 
+import org.jspecify.annotations.NullUnmarked;
 import vazkii.patchouli.api.IMultiblock;
 import vazkii.patchouli.client.base.ClientTicker;
 import vazkii.patchouli.client.base.PersistentData.Bookmark;
 import vazkii.patchouli.client.multiblock.GhostBlockGeometry;
+import vazkii.patchouli.client.multiblock.MultiblockTintWrapper;
+import vazkii.patchouli.common.multiblock.AbstractMultiblock;
 import vazkii.patchouli.common.multiblock.StateMatcher;
 import vazkii.patchouli.common.util.RotationUtil;
-import vazkii.patchouli.mixin.client.AccessorMultiBufferSource;
 
 import java.util.Collection;
-import java.util.Map;
 import java.util.Objects;
 import java.util.SequencedMap;
 import java.util.function.Function;
@@ -150,10 +153,9 @@ public final class MultiblockVisualizationHandler {
 		}
 	}
 
-	public void renderMultiblock(Level world, PoseStack ms, Matrix4fc pose) {
-		ms.pushPose();
-		ms.mulPose(pose);
-		Minecraft mc = Minecraft.getInstance();
+	public void renderMultiblock(Level world, PoseStack poseStack, Matrix4fc pose) {
+        if (!(multiblock instanceof AbstractMultiblock abstractMultiblock)) return;
+        Minecraft mc = Minecraft.getInstance();
 		if (!isAnchored) {
 			facingRotation = getRotation(mc.player);
 			if (mc.hitResult instanceof BlockHitResult) {
@@ -170,9 +172,10 @@ public final class MultiblockVisualizationHandler {
 			facingRotation = Rotation.NONE;
 		}
 
-		ms.pushPose();
-		Vec3 cameraPosition = mc.getEntityRenderDispatcher().camera.position();
-		ms.translate(cameraPosition.multiply(-1, -1, -1));
+        poseStack.pushPose();
+		Vec3 camera = mc.gameRenderer.getMainCamera().position();
+		poseStack.translate(camera.scale(-1));
+        poseStack.scale(1.00001f, 1.00001f, 1.00001f);
 
 		BlockPos checkPos = null;
 		if (mc.hitResult instanceof BlockHitResult blockRes) {
@@ -183,15 +186,18 @@ public final class MultiblockVisualizationHandler {
 		lookingState = null;
 		lookingPos = checkPos;
 
-		SubmitNodeStorage submitNodeStorage = mc.gameRenderer.getFeatureRenderDispatcher().getSubmitNodeStorage();
+        ModelBlockRenderer blockRenderer = new ModelBlockRenderer(false, false, mc.getBlockColors());
+        MultiblockTintWrapper tintWrapper = new MultiblockTintWrapper(abstractMultiblock);
 
 		Pair<BlockPos, Collection<IMultiblock.SimulateResult>> sim = multiblock.simulate(world, getStartPos(), getFacingRotation(), true);
 		for (IMultiblock.SimulateResult r : sim.getSecond()) {
-			float alpha = 0.3F;
+            final float alpha;
 			if (Objects.equals(r.getWorldPosition(), checkPos)) {
 				lookingState = r.getStateMatcher().getDisplayedState(ClientTicker.ticksInGame);
 				alpha = 0.6F + (float) (Math.sin(ClientTicker.total * 0.3F) + 1F) * 0.1F;
-			}
+			} else {
+                alpha = 0.3F;
+            }
 
 			if (r.getStateMatcher() != StateMatcher.ANY) {
 				boolean air = r.getStateMatcher() == StateMatcher.AIR;
@@ -200,17 +206,27 @@ public final class MultiblockVisualizationHandler {
 				}
 
 				if (!r.test(world, facingRotation)) {
-					BlockState renderState = r.getStateMatcher().getDisplayedState(ClientTicker.ticksInGame).rotate(facingRotation);
+					BlockState state = r.getStateMatcher().getDisplayedState(ClientTicker.ticksInGame).rotate(facingRotation);
 					float scale = 1;
-					if (renderState.getBlock() == Blocks.AIR) {
-						renderState = Blocks.RED_CONCRETE.defaultBlockState();
+					if (state.isAir()) {
+						state = Blocks.RED_CONCRETE.defaultBlockState();
 						scale = 0.3F;
 					}
-					submitNodeStorage.submitCustomGeometry(
-							ms,
-							RenderTypes.translucentMovingBlock(),
-							new GhostBlockGeometry(r.getWorldPosition(), renderState, alpha, scale));
-
+                    float offset = (1 - scale) / 2f;
+                    BlockPos worldPos = r.getWorldPosition();
+                    // Code adapted from Chisels & Bits
+                    poseStack.pushPose();
+                    poseStack.translate(worldPos.getX() + offset, worldPos.getY() + offset, worldPos.getZ() + offset);
+                    poseStack.scale(scale, scale, scale);
+                    blockRenderer.tesselateBlock(
+                        (x, y, z, quad, instance) -> putBakedQuad(poseStack, mc.renderBuffers().bufferSource(), x, y, z, quad, instance, alpha),
+                        0, 0, 0,
+                        tintWrapper,
+                        worldPos,
+                        state,
+                        mc.getModelManager().getBlockStateModelSet().get(state),
+                        42L);
+                    poseStack.popPose();
 					if (air) {
 						airFilled++;
 					}
@@ -224,8 +240,7 @@ public final class MultiblockVisualizationHandler {
 			blocks = blocksDone = 0;
 		}
 
-		ms.popPose();
-		ms.popPose();
+		poseStack.popPose();
 	}
 
 	public IMultiblock getMultiblock() {
@@ -251,74 +266,60 @@ public final class MultiblockVisualizationHandler {
 		return RotationUtil.rotationFromFacing(entity.getDirection());
 	}
 
-	private MultiBufferSource.BufferSource initBuffers(MultiBufferSource.BufferSource original) {
-		ByteBufferBuilder fallback = ((AccessorMultiBufferSource) original).getFallbackBuffer();
-		SequencedMap<RenderType, ByteBufferBuilder> layerBuffers = ((AccessorMultiBufferSource) original).getFixedBuffers();
-		SequencedMap<RenderType, ByteBufferBuilder> remapped = new Object2ObjectLinkedOpenHashMap<>();
-		for (Map.Entry<RenderType, ByteBufferBuilder> e : layerBuffers.entrySet()) {
-			remapped.put(/*GhostRenderLayer.remap(*/e.getKey()/*)*/, e.getValue());
-		}
-		return new GhostBuffers(fallback, remapped);
-	}
+    // Code adapted from Chisels & Bits
+    private static void putBakedQuad(PoseStack poseStack, MultiBufferSource.BufferSource bufferSource, float x, float y, float z, BakedQuad quad, QuadInstance instance, float alpha) {
+        poseStack.pushPose();
+        poseStack.translate(x, y, z);
+        VertexConsumer buffer = new AlphaSettingVertexConsumer(alpha, bufferSource.getBuffer(RenderTypes.translucentMovingBlock()));
+        buffer.putBakedQuad(poseStack.last(), quad, instance);
+        poseStack.popPose();
+    }
 
-	private static class GhostBuffers extends MultiBufferSource.BufferSource {
-		protected GhostBuffers(ByteBufferBuilder fallback, SequencedMap<RenderType, ByteBufferBuilder> layerBuffers) {
-			super(fallback, layerBuffers);
-		}
+    // Code adapted from Chisels & Bits
+    @NullUnmarked
+    private record AlphaSettingVertexConsumer(int alpha, VertexConsumer delegate) implements VertexConsumer {
+        private AlphaSettingVertexConsumer(float alpha, VertexConsumer delegate) {
+            this((int) (alpha * 255F), delegate);
+        }
 
-		@Override
-		public VertexConsumer getBuffer(RenderType type) {
-			return super.getBuffer(/*GhostRenderLayer.remap(*/type/*)*/);
-		}
-	}
+        @Override
+        public VertexConsumer addVertex(float x, float y, float z) {
+            return delegate.addVertex(x, y, z);
+        }
 
-	/*private static class GhostRenderLayer extends RenderType {
-		private static final Map<RenderType, RenderType> remappedTypes = new IdentityHashMap<>();
-		private final RenderType original;
-	
-		private GhostRenderLayer(RenderType original) {
-			super(String.format("%s_%s_ghost", original.toString(), PatchouliAPI.MOD_ID), original.bufferSize(), original.affectsCrumbling(), original.sortOnUpload(), () -> {
-				original.setupRenderState();
-	
-				//RenderSystem.disableDepthTest();
-				//RenderSystem.enableBlend();
-				//RenderSystem.setShaderColor(1, 1, 1, 0.4F);
-			}, () -> {
-				//RenderSystem.setShaderColor(1, 1, 1, 1);
-				//RenderSystem.disableBlend();
-				//RenderSystem.enableDepthTest();
-	
-				original.clearRenderState();
-			});
-			this.original = original;
-		}
-	
-		@Override
-		public void draw(MeshData meshData) {
-			original.draw(meshData);
-		}
-	
-		@Override
-		public VertexFormat format() {
-			return original.format();
-		}
-	
-		@Override
-		public VertexFormat.Mode mode() {
-			return original.mode();
-		}
-	
-		@Override
-		public RenderPipeline pipeline() {
-			return original.pipeline();
-		}
-	
-		public static RenderType remap(RenderType in) {
-			if (in instanceof GhostRenderLayer) {
-				return in;
-			} else {
-				return remappedTypes.computeIfAbsent(in, GhostRenderLayer::new);
-			}
-		}
-	}*/
+        @Override
+        public VertexConsumer setColor(int red, int green, int blue, int alpha) {
+            return delegate.setColor(red, green, blue, this.alpha);
+        }
+
+        @Override
+        public VertexConsumer setColor(int color) {
+            return delegate.setColor((color >> 24) & 0xFF, (color >> 16) & 0xFF, (color >> 8) & 0xFF, color & 0xFF);
+        }
+
+        @Override
+        public VertexConsumer setUv(float u, float v) {
+            return delegate.setUv(u, v);
+        }
+
+        @Override
+        public VertexConsumer setUv1(int u, int v) {
+            return delegate.setUv1(u, v);
+        }
+
+        @Override
+        public VertexConsumer setUv2(int u, int v) {
+            return delegate.setUv2(u, v);
+        }
+
+        @Override
+        public VertexConsumer setNormal(float normalX, float normalY, float normalZ) {
+            return delegate.setNormal(normalX, normalY, normalZ);
+        }
+
+        @Override
+        public VertexConsumer setLineWidth(float lineWidth) {
+            return delegate.setLineWidth(lineWidth);
+        }
+    }
 }

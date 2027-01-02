@@ -57,7 +57,7 @@ public class NeoForgeClientInitializer {
 		NeoForge.EVENT_BUS.addListener((RecipesReceivedEvent e) -> {
 			ClientRecipes.INSTANCE.receivedRecipes(e.getRecipeMap().values());
 		});
-		NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent.AfterTranslucentParticles e) -> {
+		NeoForge.EVENT_BUS.addListener((RenderLevelStageEvent.AfterTranslucentBlocks e) -> {
 			MultiblockVisualizationHandler.INSTANCE.onWorldRenderLast(e.getPoseStack(), e.getModelViewMatrix());
 		});
 		modBus.addListener((FMLClientSetupEvent e) -> {
