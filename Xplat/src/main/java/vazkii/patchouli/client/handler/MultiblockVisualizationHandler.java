@@ -1,6 +1,5 @@
 package vazkii.patchouli.client.handler;
 
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.QuadInstance;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -8,10 +7,7 @@ import com.mojang.datafixers.util.Pair;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.SubmitNodeStorage;
-import net.minecraft.client.renderer.block.BlockQuadOutput;
 import net.minecraft.client.renderer.block.ModelBlockRenderer;
-import net.minecraft.client.renderer.rendertype.RenderType;
 import net.minecraft.client.renderer.rendertype.RenderTypes;
 import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
@@ -29,13 +25,10 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 
-import org.joml.Matrix4fc;
-
 import org.jspecify.annotations.NullUnmarked;
 import vazkii.patchouli.api.IMultiblock;
 import vazkii.patchouli.client.base.ClientTicker;
 import vazkii.patchouli.client.base.PersistentData.Bookmark;
-import vazkii.patchouli.client.multiblock.GhostBlockGeometry;
 import vazkii.patchouli.client.multiblock.MultiblockTintWrapper;
 import vazkii.patchouli.common.multiblock.AbstractMultiblock;
 import vazkii.patchouli.common.multiblock.StateMatcher;
@@ -43,7 +36,6 @@ import vazkii.patchouli.common.util.RotationUtil;
 
 import java.util.Collection;
 import java.util.Objects;
-import java.util.SequencedMap;
 import java.util.function.Function;
 
 public final class MultiblockVisualizationHandler {
@@ -120,9 +112,9 @@ public final class MultiblockVisualizationHandler {
 		}
 	}
 
-	public void onWorldRenderLast(PoseStack ms, Matrix4fc pose) {
+	public void onWorldRenderLast(PoseStack ms) {
 		if (hasMultiblock && multiblock != null) {
-			renderMultiblock(Minecraft.getInstance().level, ms, pose);
+			renderMultiblock(Minecraft.getInstance().level, ms);
 		}
 	}
 
@@ -153,7 +145,7 @@ public final class MultiblockVisualizationHandler {
 		}
 	}
 
-	public void renderMultiblock(Level world, PoseStack poseStack, Matrix4fc pose) {
+	public void renderMultiblock(Level world, PoseStack ms) {
         if (!(multiblock instanceof AbstractMultiblock abstractMultiblock)) return;
         Minecraft mc = Minecraft.getInstance();
 		if (!isAnchored) {
@@ -172,10 +164,10 @@ public final class MultiblockVisualizationHandler {
 			facingRotation = Rotation.NONE;
 		}
 
-        poseStack.pushPose();
+        ms.pushPose();
 		Vec3 camera = mc.gameRenderer.getMainCamera().position();
-		poseStack.translate(camera.scale(-1));
-        poseStack.scale(1.00001f, 1.00001f, 1.00001f);
+		ms.translate(camera.scale(-1));
+        ms.scale(1.00001f, 1.00001f, 1.00001f);
 
 		BlockPos checkPos = null;
 		if (mc.hitResult instanceof BlockHitResult blockRes) {
@@ -215,18 +207,18 @@ public final class MultiblockVisualizationHandler {
                     float offset = (1 - scale) / 2f;
                     BlockPos worldPos = r.getWorldPosition();
                     // Code adapted from Chisels & Bits
-                    poseStack.pushPose();
-                    poseStack.translate(worldPos.getX() + offset, worldPos.getY() + offset, worldPos.getZ() + offset);
-                    poseStack.scale(scale, scale, scale);
+                    ms.pushPose();
+                    ms.translate(worldPos.getX() + offset, worldPos.getY() + offset, worldPos.getZ() + offset);
+                    ms.scale(scale, scale, scale);
                     blockRenderer.tesselateBlock(
-                        (x, y, z, quad, instance) -> putBakedQuad(poseStack, mc.renderBuffers().bufferSource(), x, y, z, quad, instance, alpha),
+                        (x, y, z, quad, instance) -> putBakedQuad(ms, mc.renderBuffers().bufferSource(), x, y, z, quad, instance, alpha),
                         0, 0, 0,
                         tintWrapper,
                         worldPos,
                         state,
                         mc.getModelManager().getBlockStateModelSet().get(state),
                         42L);
-                    poseStack.popPose();
+                    ms.popPose();
 					if (air) {
 						airFilled++;
 					}
@@ -240,7 +232,7 @@ public final class MultiblockVisualizationHandler {
 			blocks = blocksDone = 0;
 		}
 
-		poseStack.popPose();
+		ms.popPose();
 	}
 
 	public IMultiblock getMultiblock() {
