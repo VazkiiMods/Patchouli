@@ -3,6 +3,7 @@ package vazkii.patchouli.client.book.page;
 import com.google.gson.annotations.SerializedName;
 import com.mojang.math.Axis;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -10,6 +11,7 @@ import net.minecraft.client.renderer.block.BlockModelRenderState;
 import net.minecraft.client.renderer.block.BlockModelResolver;
 import net.minecraft.client.renderer.block.model.BlockDisplayContext;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Vec3i;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Rotation;
@@ -97,12 +99,25 @@ public class PageMultiblock extends PageWithText {
 
 			float time = parent.ticksInBook * 0.5F;
 			if (!mc.hasShiftDown()) {
-				time += ClientTicker.partialTicks;
+				time += pticks;
 			}
 
 			var simulated = multiblockObj.simulate(mc.level, BlockPos.ZERO, Rotation.NONE, true);
-			//camera.setSceneOrigin(simulated.getFirst().getCenter().toVector3f());
-			camera.setYaw(time % 360);
+            int guiScale = PersistentData.data.bookGuiScale;
+            if (guiScale == 0) { // we're using vanilla GUI scale
+                guiScale = Minecraft.getInstance().options.guiScale().get();
+            }
+            BlockPos origin = simulated.getFirst();
+            Vec3i size = multiblockObj.getSize();
+            int sizeX = size.getX();
+            int sizeY = size.getY();
+            int sizeZ = size.getZ();
+            // y scaling found by testing, please don't ask me why it works, I have no idea
+            camera.setSceneOrigin(new Vector3f(1, 2.5f * origin.getY() - sizeY / 2f + 0.5f, 1));
+            // Camera scale * gui scale / (max overall direction + max horizontal offset from the center)
+            camera.setScale(Camera.DEFAULT_SCALE * guiScale /
+                (Math.max(Math.max(sizeX, sizeZ), sizeY) + Math.max(origin.getX() + sizeX / 2f, origin.getZ() + sizeZ / 2f)));
+            camera.setYaw(time % 360);
 			camera.setPitch(30);
 
 			List<MultiblockPiPRenderState.BlockRenderState> blocks = new ArrayList<>();
@@ -175,6 +190,7 @@ public class PageMultiblock extends PageWithText {
 	// Code donated by EnderIO
 	public static final class Camera {
 		private static final Quaternionf ROT_180_Z = Axis.ZP.rotation((float) Math.PI);
+        private static final float DEFAULT_SCALE = 20f;
 
 		private Vector3f sceneOrigin;
 
@@ -194,7 +210,7 @@ public class PageMultiblock extends PageWithText {
 		}
 
 		public Camera() {
-			this(new Vector3f(), 20, 0, 0);
+			this(new Vector3f(), DEFAULT_SCALE, 0, 0);
 		}
 
 		public Vector3f sceneOrigin() {
@@ -281,8 +297,8 @@ public class PageMultiblock extends PageWithText {
 			// Create view matrix
 			viewMatrix = new Matrix4f();
 			viewMatrix.scale(scale, scale, scale);
+            viewMatrix.rotate(blockTransform);
 			viewMatrix.translate(-sceneOrigin.x, -sceneOrigin.y, -sceneOrigin.z);
-			viewMatrix.rotate(blockTransform);
 
 			isDirty = false;
 		}
